@@ -1,0 +1,818 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Global Safety Net (Default Deny)
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Primitive Helpers (Denial-of-Wallet & Zero-Trust Order)
+    // ===============================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidImageUrl(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 1000
+        && val.matches('^(https://|/src/assets/).*');
+    }
+
+    function isValidCoord(lat, lng) {
+      return lat is number && lng is number
+        && lat >= -90 && lat <= 90
+        && lng >= -180 && lng <= 180;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'bilalshakeelm@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser()
+            && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function hasActiveRole(role) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc(request.auth.uid).role == role
+        && userDoc(request.auth.uid).accountStatus == 'ACTIVE';
+    }
+
+    function isDriver() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && userDoc(request.auth.uid).role == 'DRIVER'
+        && userDoc(request.auth.uid).accountStatus == 'ACTIVE';
+    }
+
+    function isVolunteer() {
+      return hasActiveRole('VOLUNTEER');
+    }
+
+    // ===============================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ===============================================================
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidString(data.email, 5, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'email', 'phone', 'role', 'areaId',
+          'alertsEnabled', 'pushSupported', 'accountStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'email', 'phone', 'role', 'photoURL', 'areaId',
+          'createdByAdmin', 'alertsEnabled', 'pushSupported', 'accountStatus',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.email, 5, 200)
+        && isValidString(data.phone, 0, 32)
+        && data.role in ['CITIZEN', 'VOLUNTEER', 'DRIVER', 'ADMIN']
+        && (!('photoURL' in data) || isValidImageUrl(data.photoURL))
+        && isValidId(data.areaId)
+        && (!('createdByAdmin' in data) || data.createdByAdmin is bool)
+        && data.alertsEnabled is bool
+        && data.pushSupported is bool
+        && data.accountStatus in ['ACTIVE', 'DISABLED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriverProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'areaId', 'truckNumber', 'lat', 'lng', 'active', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'areaId', 'truckNumber', 'lat', 'lng', 'address', 'active', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidString(data.name, 2, 100)
+        && isValidId(data.areaId)
+        && isValidString(data.truckNumber, 2, 40)
+        && isValidCoord(data.lat, data.lng)
+        && (!('address' in data) || isValidString(data.address, 0, 200))
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArea(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'district', 'centerLat', 'centerLng', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'district', 'centerLat', 'centerLng', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidString(data.name, 2, 100)
+        && isValidString(data.district, 2, 80)
+        && isValidCoord(data.centerLat, data.centerLng)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSafetyLocation(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'type', 'description', 'hours', 'areaId', 'lat', 'lng', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'type', 'description', 'hours', 'areaId', 'lat', 'lng', 'address', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidString(data.name, 2, 120)
+        && data.type in ['WATER', 'SHADE']
+        && isValidString(data.description, 5, 400)
+        && isValidString(data.hours, 2, 80)
+        && isValidId(data.areaId)
+        && isValidCoord(data.lat, data.lng)
+        && (!('address' in data) || isValidString(data.address, 0, 200))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTruck(data) {
+      return data.keys().hasAll([
+          'id', 'truckNumber', 'label', 'capacityTons', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'truckNumber', 'label', 'capacityTons', 'driverId', 'activeTripId', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidString(data.truckNumber, 2, 40)
+        && isValidString(data.label, 2, 120)
+        && data.capacityTons is number && data.capacityTons >= 0.5 && data.capacityTons <= 50
+        && (!('driverId' in data) || data.driverId == null || isValidId(data.driverId))
+        && (!('activeTripId' in data) || data.activeTripId == null || isValidId(data.activeTripId))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrip(data) {
+      return data.keys().hasAll([
+          'id', 'truckId', 'truckNumber', 'driverId', 'areaId', 'status', 'notifiedCount', 'startedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'truckId', 'truckNumber', 'driverId', 'areaId', 'targetTitle', 'status', 'notifiedCount', 'startedAt', 'endedAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.truckId)
+        && isValidString(data.truckNumber, 2, 40)
+        && isValidId(data.driverId)
+        && isValidId(data.areaId)
+        && (!('targetTitle' in data) || isValidString(data.targetTitle, 0, 160))
+        && data.status in ['STARTED', 'COMPLETED', 'CANCELLED']
+        && data.notifiedCount is number && data.notifiedCount >= 0 && data.notifiedCount <= 100000
+        && data.startedAt is timestamp
+        && (!('endedAt' in data) || data.endedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'description', 'category', 'imageURL', 'lat', 'lng',
+          'areaId', 'status', 'reportedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'description', 'category', 'imageURL', 'lat', 'lng',
+          'address', 'areaId', 'status', 'reportedBy', 'claimedBy',
+          'assignedDriverId', 'distanceKm', 'collectedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidString(data.title, 5, 140)
+        && isValidString(data.description, 12, 1000)
+        && data.category in [
+          'Overflowing Bin',
+          'Roadside Waste Pile',
+          'Plastic & Litter',
+          'Construction Debris',
+          'Blocked Drain',
+          'Market Waste'
+        ]
+        && isValidImageUrl(data.imageURL)
+        && isValidCoord(data.lat, data.lng)
+        && (!('address' in data) || isValidString(data.address, 0, 200))
+        && isValidId(data.areaId)
+        && data.status in ['PENDING', 'CLAIMED', 'IN_PROGRESS', 'PENDING_VERIFICATION', 'COMPLETED', 'INVALID']
+        && isValidId(data.reportedBy)
+        && (!('claimedBy' in data) || data.claimedBy == null || isValidId(data.claimedBy))
+        && (!('assignedDriverId' in data) || data.assignedDriverId == null || isValidId(data.assignedDriverId))
+        && (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 200))
+        && (!('collectedAt' in data) || data.collectedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReportEvent(data) {
+      return data.keys().hasAll(['status', 'label', 'note', 'actorId', 'actorName', 'createdAt'])
+        && data.keys().hasOnly(['status', 'label', 'note', 'actorId', 'actorName', 'createdAt'])
+        && data.status in ['PENDING', 'CLAIMED', 'IN_PROGRESS', 'PENDING_VERIFICATION', 'COMPLETED', 'INVALID']
+        && isValidString(data.label, 2, 120)
+        && isValidString(data.note, 1, 500)
+        && isValidId(data.actorId)
+        && isValidString(data.actorName, 2, 100)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCleanup(data) {
+      return data.keys().hasAll([
+          'id', 'reportId', 'volunteerId', 'status', 'beforeImageURL', 'afterImageURL',
+          'completionNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reportId', 'volunteerId', 'status', 'beforeImageURL', 'afterImageURL',
+          'completionNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.reportId)
+        && isValidId(data.volunteerId)
+        && data.status in ['PENDING_VERIFICATION', 'APPROVED', 'COMPLETED']
+        && isValidImageUrl(data.beforeImageURL)
+        && isValidImageUrl(data.afterImageURL)
+        && isValidString(data.completionNote, 10, 800)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'senderId', 'tripId', 'type', 'message', 'read', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'senderId', 'tripId', 'reportId', 'areaId',
+          'type', 'message', 'read', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.senderId)
+        && isValidId(data.tripId)
+        && (!('reportId' in data) || isValidId(data.reportId))
+        && (!('areaId' in data) || isValidId(data.areaId))
+        && data.type in ['TRUCK_COMING', 'TRIP_CANCELLED', 'REPORT_ASSIGNED']
+        && isValidString(data.message, 5, 500)
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'requireAdminVerification', 'truckComingTemplate', 'tripCancelledTemplate',
+          'weatherProviderLabel', 'citySupportPhone', 'pushBatchSize', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requireAdminVerification', 'truckComingTemplate', 'tripCancelledTemplate',
+          'weatherProviderLabel', 'citySupportPhone', 'pushBatchSize', 'updatedAt'
+        ])
+        && data.requireAdminVerification is bool
+        && isValidString(data.truckComingTemplate, 5, 300)
+        && isValidString(data.tripCancelledTemplate, 5, 300)
+        && isValidString(data.weatherProviderLabel, 2, 120)
+        && isValidString(data.citySupportPhone, 4, 40)
+        && data.pushBatchSize is number && data.pushBatchSize >= 1 && data.pushBatchSize <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCleanupService(data) {
+      return data.keys().hasAll([
+          'id', 'userName', 'timing', 'areaId', 'locationDirection',
+          'headName', 'mopperCount', 'mopperNames', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userName', 'timing', 'areaId', 'locationDirection',
+          'headName', 'mopperCount', 'mopperNames', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidString(data.userName, 2, 100)
+        && isValidString(data.timing, 2, 80)
+        && isValidId(data.areaId)
+        && isValidString(data.locationDirection, 3, 300)
+        && isValidString(data.headName, 2, 100)
+        && data.mopperCount is number && data.mopperCount >= 1 && data.mopperCount <= 50
+        && isValidString(data.mopperNames, 0, 800)
+        && data.status in ['SCHEDULED', 'ACTIVE', 'COMPLETED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // /admins/{uid} — Admin role presence docs
+    // ===============================================================
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    // ===============================================================
+    // /users/{uid} — Private PII profiles (strict owner/admin read)
+    // ===============================================================
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(uid)
+            && incoming().role == 'CITIZEN'
+            && incoming().accountStatus == 'ACTIVE'
+            && !('createdByAdmin' in incoming()))
+          || (isOwner(uid) && isBootstrappedAdmin()
+            && incoming().role == 'ADMIN'
+            && incoming().accountStatus == 'ACTIVE')
+          || isAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'areaId', 'photoURL', 'alertsEnabled', 'updatedAt'
+            ])
+            && incoming().role == existing().role
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().email == existing().email)
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ===============================================================
+    // /driverProfiles/{uid} — Public non-PII collector dispatch locations
+    // ===============================================================
+    match /driverProfiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if (isSignedIn() && existing().active == true) || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && isValidDriverProfile(incoming())
+        && incoming().uid == uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidDriverProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(uid) && isDriver()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'address', 'updatedAt']))
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ===============================================================
+    // /areas/{areaId} — Karachi neighborhood coverage areas
+    // ===============================================================
+    match /areas/{areaId} {
+      allow get: if isValidId(areaId);
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(areaId)
+        && isValidArea(incoming())
+        && incoming().id == areaId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(areaId)
+        && isValidArea(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'district', 'centerLat', 'centerLng', 'active', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(areaId);
+    }
+
+    // ===============================================================
+    // /locations/{locationId} — Water and shade safety points
+    // ===============================================================
+    match /locations/{locationId} {
+      allow get: if isValidId(locationId);
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(locationId)
+        && isValidSafetyLocation(incoming())
+        && incoming().id == locationId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(locationId)
+        && isValidSafetyLocation(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'type', 'description', 'hours', 'areaId', 'lat', 'lng', 'address', 'active', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(locationId);
+    }
+
+    // ===============================================================
+    // /trucks/{truckId} — Garbage collection fleet
+    // ===============================================================
+    match /trucks/{truckId} {
+      allow get: if isSignedIn() && isValidId(truckId);
+      allow list: if isSignedIn() && (
+        existing().driverId == request.auth.uid
+        || isAdmin()
+      );
+
+      allow create: if isAdmin()
+        && isValidId(truckId)
+        && isValidTruck(incoming())
+        && incoming().id == truckId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(truckId)
+        && isValidTruck(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isDriver()
+            && existing().driverId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activeTripId', 'updatedAt']))
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(truckId);
+    }
+
+    // ===============================================================
+    // /trips/{tripId} — Collector dispatch trips (terminal state locked)
+    // ===============================================================
+    match /trips/{tripId} {
+      allow get: if isSignedIn()
+        && isValidId(tripId)
+        && (existing().driverId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().driverId == request.auth.uid
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(tripId)
+        && isValidTrip(incoming())
+        && incoming().id == tripId
+        && incoming().status == 'STARTED'
+        && incoming().startedAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/trucks/$(incoming().truckId))
+        && (
+          (isDriver() && incoming().driverId == request.auth.uid)
+          || isAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(tripId)
+        && isValidTrip(incoming())
+        && incoming().id == existing().id
+        && incoming().truckId == existing().truckId
+        && incoming().driverId == existing().driverId
+        && incoming().startedAt == existing().startedAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().status == 'STARTED'
+            && isDriver()
+            && existing().driverId == request.auth.uid
+            && (
+              (incoming().status == 'STARTED'
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'areaId', 'targetTitle', 'notifiedCount', 'updatedAt'
+                ]))
+              || (incoming().status in ['COMPLETED', 'CANCELLED']
+                && incoming().endedAt == request.time
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'endedAt', 'updatedAt'
+                ]))
+            ))
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(tripId);
+    }
+
+    // ===============================================================
+    // /reports/{reportId} — Citizen garbage reports (terminal state locked)
+    // ===============================================================
+    match /reports/{reportId} {
+      allow get: if isSignedIn()
+        && isValidId(reportId)
+        && (
+          existing().reportedBy == request.auth.uid
+          || existing().assignedDriverId == request.auth.uid
+          || existing().claimedBy == request.auth.uid
+          || existing().status == 'PENDING'
+          || isAdmin()
+        );
+
+      allow list: if isSignedIn() && (
+        existing().reportedBy == request.auth.uid
+        || existing().assignedDriverId == request.auth.uid
+        || existing().claimedBy == request.auth.uid
+        || existing().status == 'PENDING'
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().reportedBy == request.auth.uid
+        && incoming().status == 'PENDING'
+        && (!('claimedBy' in incoming()) || incoming().claimedBy == null)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          !('assignedDriverId' in incoming())
+          || incoming().assignedDriverId == null
+          || exists(/databases/$(database)/documents/driverProfiles/$(incoming().assignedDriverId))
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().reportedBy == existing().reportedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().status != 'COMPLETED' && existing().status != 'INVALID' && (
+            (isVolunteer()
+              && existing().status == 'PENDING'
+              && incoming().status == 'CLAIMED'
+              && incoming().claimedBy == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedBy', 'updatedAt']))
+            || (isVolunteer()
+              && existing().claimedBy == request.auth.uid
+              && incoming().status in ['IN_PROGRESS', 'PENDING_VERIFICATION', 'COMPLETED']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            || (isDriver()
+              && existing().status == 'PENDING'
+              && incoming().status == 'CLAIMED'
+              && incoming().assignedDriverId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedDriverId', 'updatedAt']))
+            || (isDriver()
+              && existing().assignedDriverId == request.auth.uid
+              && incoming().status == 'COMPLETED'
+              && incoming().collectedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'collectedAt', 'updatedAt']))
+          ))
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(reportId);
+
+      // Master Gate subcollection: /reports/{reportId}/events/{eventId}
+      match /events/{eventId} {
+        allow get: if isSignedIn()
+          && isValidId(reportId)
+          && isValidId(eventId)
+          && (
+            get(/databases/$(database)/documents/reports/$(reportId)).data.reportedBy == request.auth.uid
+            || get(/databases/$(database)/documents/reports/$(reportId)).data.assignedDriverId == request.auth.uid
+            || get(/databases/$(database)/documents/reports/$(reportId)).data.claimedBy == request.auth.uid
+            || isAdmin()
+          );
+
+        allow list: if isSignedIn() && (
+          get(/databases/$(database)/documents/reports/$(reportId)).data.reportedBy == request.auth.uid
+          || get(/databases/$(database)/documents/reports/$(reportId)).data.assignedDriverId == request.auth.uid
+          || get(/databases/$(database)/documents/reports/$(reportId)).data.claimedBy == request.auth.uid
+          || isAdmin()
+        );
+
+        allow create: if isSignedIn()
+          && isValidId(reportId)
+          && isValidId(eventId)
+          && exists(/databases/$(database)/documents/reports/$(reportId))
+          && isValidReportEvent(incoming())
+          && incoming().actorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            get(/databases/$(database)/documents/reports/$(reportId)).data.reportedBy == request.auth.uid
+            || get(/databases/$(database)/documents/reports/$(reportId)).data.assignedDriverId == request.auth.uid
+            || get(/databases/$(database)/documents/reports/$(reportId)).data.claimedBy == request.auth.uid
+            || isAdmin()
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ===============================================================
+    // /cleanups/{cleanupId} — Volunteer cleanup evidence
+    // ===============================================================
+    match /cleanups/{cleanupId} {
+      allow get: if isSignedIn()
+        && isValidId(cleanupId)
+        && (existing().volunteerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().volunteerId == request.auth.uid
+        || isAdmin()
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(cleanupId)
+        && isValidCleanup(incoming())
+        && incoming().id == cleanupId
+        && incoming().volunteerId == request.auth.uid
+        && incoming().status in ['PENDING_VERIFICATION', 'COMPLETED']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/reports/$(incoming().reportId))
+        && (isVolunteer() || isAdmin());
+
+      allow update: if isAdmin()
+        && isValidId(cleanupId)
+        && isValidCleanup(incoming())
+        && incoming().id == existing().id
+        && incoming().reportId == existing().reportId
+        && incoming().volunteerId == existing().volunteerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(cleanupId);
+    }
+
+    // ===============================================================
+    // /notifications/{notificationId} — User-scoped alerts
+    // ===============================================================
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn()
+        && isValidId(notificationId)
+        && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().senderId == request.auth.uid
+        && incoming().read == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().type == 'REPORT_ASSIGNED'
+            && 'reportId' in incoming()
+            && exists(/databases/$(database)/documents/reports/$(incoming().reportId))
+            && get(/databases/$(database)/documents/reports/$(incoming().reportId)).data.reportedBy == request.auth.uid
+            && get(/databases/$(database)/documents/reports/$(incoming().reportId)).data.assignedDriverId == incoming().userId)
+          || (incoming().type in ['TRUCK_COMING', 'TRIP_CANCELLED'] && (isDriver() || isAdmin()))
+          || isAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']))
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // ===============================================================
+    // /settings/{settingId} — System settings
+    // ===============================================================
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'requireAdminVerification', 'truckComingTemplate', 'tripCancelledTemplate',
+          'weatherProviderLabel', 'citySupportPhone', 'pushBatchSize', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // ===============================================================
+    // /cleanupServices/{serviceId} — Admin cleanup & mopping schedules
+    // ===============================================================
+    match /cleanupServices/{serviceId} {
+      allow get: if isSignedIn() && isValidId(serviceId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin()
+        && isValidId(serviceId)
+        && isValidCleanupService(incoming())
+        && incoming().id == serviceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(serviceId)
+        && isValidCleanupService(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'userName', 'timing', 'areaId', 'locationDirection',
+          'headName', 'mopperCount', 'mopperNames', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+  }
+}

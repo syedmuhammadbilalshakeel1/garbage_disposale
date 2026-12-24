@@ -1,0 +1,743 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Presence document granting administrator privileges for Saaf Karachi.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (request.time) when admin record was granted."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII. Strictly owner or admin read.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "role": {
+          "type": "string",
+          "enum": ["CITIZEN", "VOLUNTEER", "DRIVER", "ADMIN"]
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1000,
+          "pattern": "^(https://|/src/assets/).*"
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByAdmin": {
+          "type": "boolean"
+        },
+        "alertsEnabled": {
+          "type": "boolean"
+        },
+        "pushSupported": {
+          "type": "boolean"
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "DISABLED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "phone", "role", "areaId", "alertsEnabled", "pushSupported", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "DriverProfile": {
+      "title": "DriverProfile",
+      "description": "Non-PII garbage collector dispatch location and unit record readable by signed-in users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "truckNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "areaId", "truckNumber", "lat", "lng", "active", "updatedAt"]
+    },
+    "Area": {
+      "title": "Area",
+      "description": "Karachi neighborhood coverage area.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "district": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "centerLat": {
+          "type": "number"
+        },
+        "centerLng": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "district", "centerLat", "centerLng", "active", "createdAt", "updatedAt"]
+    },
+    "SafetyLocation": {
+      "title": "SafetyLocation",
+      "description": "Mapped public drinking water and shade safety points.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["WATER", "SHADE"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "hours": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "type", "description", "hours", "areaId", "lat", "lng", "active", "createdAt", "updatedAt"]
+    },
+    "Truck": {
+      "title": "Truck",
+      "description": "Sanitation collection truck assigned to a driver.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "truckNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "capacityTons": {
+          "type": "number"
+        },
+        "driverId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "activeTripId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "truckNumber", "label", "capacityTons", "active", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Garbage collector dispatch trip to an area/stop.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "truckId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "truckNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "driverId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["STARTED", "COMPLETED", "CANCELLED"]
+        },
+        "notifiedCount": {
+          "type": "number"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "truckId", "truckNumber", "driverId", "areaId", "status", "notifiedCount", "startedAt", "updatedAt"]
+    },
+    "GarbageReport": {
+      "title": "GarbageReport",
+      "description": "Citizen-submitted garbage report storing Cloud Storage image URLs only.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Overflowing Bin",
+            "Roadside Waste Pile",
+            "Plastic & Litter",
+            "Construction Debris",
+            "Blocked Drain",
+            "Market Waste"
+          ]
+        },
+        "imageURL": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^(https://|/src/assets/).*"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "CLAIMED", "IN_PROGRESS", "PENDING_VERIFICATION", "COMPLETED", "INVALID"]
+        },
+        "reportedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "claimedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedDriverId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "distanceKm": {
+          "type": "number"
+        },
+        "collectedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "description", "category", "imageURL", "lat", "lng", "areaId", "status", "reportedBy", "createdAt", "updatedAt"]
+    },
+    "ReportEvent": {
+      "title": "ReportEvent",
+      "description": "Immutable timeline audit event stored in /reports/{reportId}/events/{eventId}.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "CLAIMED", "IN_PROGRESS", "PENDING_VERIFICATION", "COMPLETED", "INVALID"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["status", "label", "note", "actorId", "actorName", "createdAt"]
+    },
+    "CleanupRecord": {
+      "title": "CleanupRecord",
+      "description": "Volunteer before/after cleanup proof using Cloud Storage image URLs.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "volunteerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING_VERIFICATION", "APPROVED", "COMPLETED"]
+        },
+        "beforeImageURL": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^(https://|/src/assets/).*"
+        },
+        "afterImageURL": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^(https://|/src/assets/).*"
+        },
+        "completionNote": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 800
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "reportId", "volunteerId", "status", "beforeImageURL", "afterImageURL", "completionNote", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User-scoped notification alert for garbage trucks or report assignments.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "areaId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["TRUCK_COMING", "TRIP_CANCELLED", "REPORT_ASSIGNED"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "senderId", "tripId", "type", "message", "read", "createdAt", "updatedAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global platform dispatch settings controlled by admins.",
+      "type": "object",
+      "properties": {
+        "requireAdminVerification": {
+          "type": "boolean"
+        },
+        "truckComingTemplate": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300
+        },
+        "tripCancelledTemplate": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300
+        },
+        "weatherProviderLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "citySupportPhone": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "pushBatchSize": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["requireAdminVerification", "truckComingTemplate", "tripCancelledTemplate", "weatherProviderLabel", "citySupportPhone", "pushBatchSize", "updatedAt"]
+    },
+    "CleanupService": {
+      "title": "CleanupService",
+      "description": "Admin-managed mopping and street cleanup service schedule with team head, mopper count, mopper names, timing, and direction.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "timing": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "areaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "locationDirection": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "headName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "mopperCount": {
+          "type": "number"
+        },
+        "mopperNames": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 800
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SCHEDULED", "ACTIVE", "COMPLETED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userName", "timing", "areaId", "locationDirection", "headName", "mopperCount", "mopperNames", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator role presence documents."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles containing PII (email, phone)."
+    },
+    "/driverProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/DriverProfile" },
+      "description": "Non-PII garbage collector dispatch location metadata."
+    },
+    "/areas/{areaId}": {
+      "schema": { "$ref": "#/entities/Area" },
+      "description": "Karachi neighborhood coverage areas."
+    },
+    "/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/SafetyLocation" },
+      "description": "Public water and shade safety points."
+    },
+    "/trucks/{truckId}": {
+      "schema": { "$ref": "#/entities/Truck" },
+      "description": "Sanitation truck fleet records."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Active and historical collector trips."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/GarbageReport" },
+      "description": "Citizen-submitted garbage reports."
+    },
+    "/reports/{reportId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ReportEvent" },
+      "description": "Immutable timeline audit events for a garbage report."
+    },
+    "/cleanups/{cleanupId}": {
+      "schema": { "$ref": "#/entities/CleanupRecord" },
+      "description": "Volunteer cleanup completion evidence."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Scoped notifications for citizens and garbage collectors."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global platform configuration."
+    },
+    "/cleanupServices/{serviceId}": {
+      "schema": { "$ref": "#/entities/CleanupService" },
+      "description": "Admin-managed cleanup and mopping service teams, schedules, directions, heads, and mopper rosters."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Saaf Karachi",
+  "description": "Community sanitation platform for garbage reporting, volunteer cleanups, advance truck arrival alerts, and summer heat-safety guidance across Karachi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
